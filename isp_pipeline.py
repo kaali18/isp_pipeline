@@ -57,7 +57,7 @@ class ISPParams:
             self.white = raw.white_level
             self.wb = raw.camera_whitebalance                     # [R, G, B, G] gains (useful as a reference)
 
-        self.max_value = self.white - 64
+        self.max_value = self.white - max(self.black)
         self.sat = self.white - self.black[0]
 
         txt = subprocess.check_output(
@@ -67,6 +67,7 @@ class ISPParams:
 
 
 class ISPPipeline(ISPParams):
+    CONV_MODE = 'mirror'
     """Child class implementing the ISP pipeline using parameters from ISPParams."""
 
     def __init__(self, raw_path="raw_image.dng", **kwargs):
@@ -130,7 +131,7 @@ class ISPPipeline(ISPParams):
                         [ 0,  0,  2,  0,  0],
                         [ 0,  0, -1,  0,  0]], dtype=np.float32) / 8.0
 
-        g_est = convolve(img.astype(np.float32), k_g, mode='reflect')
+        g_est = convolve(img.astype(np.float32), k_g, mode=self.CONV_MODE)
 
         G = g_est.copy()
         G[0::2, 0::2] = img[0::2, 0::2]
@@ -174,7 +175,7 @@ class ISPPipeline(ISPParams):
 
     def binned_rgb(self, bayer):
         R = bayer[1::2, 0::2]
-        G = bayer[0::2, 0::2] + bayer[1::2, 1::2] / 2
+        G = (bayer[0::2, 0::2] + bayer[1::2, 1::2])/ 2
         B = bayer[0::2, 1::2]
         return R, G, B
 
@@ -220,10 +221,10 @@ class ISPPipeline(ISPParams):
                        [ 0,   2,  0,   2,   0],
                        [ 0,   0, -1.5, 0,   0]], np.float32) / 8
 
-        cG = convolve(img.astype(np.float32), kG, mode='reflect')
-        cA = convolve(img.astype(np.float32), kA, mode='reflect')
-        cB = convolve(img.astype(np.float32), kB, mode='reflect')
-        cC = convolve(img.astype(np.float32), kC, mode='reflect')
+        cG = convolve(img.astype(np.float32), kG, mode=self.CONV_MODE)
+        cA = convolve(img.astype(np.float32), kA, mode=self.CONV_MODE)
+        cB = convolve(img.astype(np.float32), kB, mode=self.CONV_MODE)
+        cC = convolve(img.astype(np.float32), kC, mode=self.CONV_MODE)
         H, W = img.shape
         Rch = np.empty((H, W), np.float32)
         Gch = np.empty((H, W), np.float32)
@@ -281,7 +282,7 @@ class ISPPipeline(ISPParams):
             for c in range(2):
                 plane = self.bayer[r::2, c::2]
                 print(f"Plane {layout[r][c]}: min={plane.min()}, mean={plane.mean()}, max={plane.max()}, black={pos_black[r][c]}")
-        below_black_count = np.sum(self.bayer < 64)
+        below_black_count = np.sum(self.bayer < max(self.black))
         print(f"Pixels below black level: {below_black_count} ({below_black_count / self.bayer.size * 100:.2f}%)")
 
         blc_img = self.blc(self.bayer, self.pattern, self.colors, self.black, self.white)
@@ -292,7 +293,7 @@ class ISPPipeline(ISPParams):
         for r in range(2):
             for c in range(2):
                 print(layout[r][c], self.bayer[r::2, c::2].mean(), blc_img[r::2, c::2].mean())
-        view = np.clip(blc_img / (self.white - 64) * 255, 0, 255).astype(np.uint8)
+        view = np.clip(blc_img / (self.white - max(self.black)) * 255, 0, 255).astype(np.uint8)
         cv2.imwrite("blc_view.png", view)
 
         # Digital Gain

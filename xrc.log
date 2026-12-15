@@ -1,0 +1,14 @@
+Mon Dec 14 18:32:34 2026: Server was asked to start on port: '35975'
+Mon Dec 14 18:32:34 2026: Server is using token UUID: 'e43735f1-2db5-4257-b83a-86039e9adfee'
+Mon Dec 14 18:32:34 2026: Attempting to start server on port '35975'
+Mon Dec 14 18:32:34 2026: XRC main fifo: created main fifo '/tmp/xrcmaine43735f1-2db5-4257-b83a-86039e9adfee', fd read = 11
+Mon Dec 14 18:32:34 2026: Running Rule Check Server
+Mon Dec 14 18:32:34 2026: Version 1.6.1
+Mon Dec 14 18:32:34 2026: Rule Check Server: Accepted socket connection from client
+Mon Dec 14 18:32:34 2026: EXCHANGE_TOKEN received, server token: e43735f1-2db5-4257-b83a-86039e9adfee, passed token: e43735f1-2db5-4257-b83a-86039e9adfee
+Mon Dec 14 18:47:40 2026: STOP_SERVER received, server token: e43735f1-2db5-4257-b83a-86039e9adfee, passed token: e43735f1-2db5-4257-b83a-86039e9adfee
+Mon Dec 14 18:47:40 2026: Socket received request to stop server.
+Mon Dec 14 18:47:40 2026: SERVER: destructor for server bound to port 35975
+Mon Dec 14 18:47:40 2026: XRC main fifo: Good unlink of /tmp/xrcmaine43735f1-2db5-4257-b83a-86039e9adfee
+Mon Dec 14 18:47:40 2026: Server exiting with status 0.
+Mon Dec 14 18:47:40 2026: Closing log file.

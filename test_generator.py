@@ -1,10 +1,13 @@
+from pathlib import Path
+
 import cv2
 import numpy as np
 import rawpy
 
 from isp_fixed import blc_fx, dg_fx, gain_to_q
 
-TEST_H, TEST_W = 96, 128  # 36x downsample of 3456x4608; multiples of 32 for NEON
+BASE_DIR = Path(__file__).resolve().parent
+TEST_H, TEST_W = 480, 640  # 640x480 downsample of 3456x4608; multiples of 32 for NEON
 GAIN = 1.0
 
 
@@ -31,15 +34,14 @@ def emit(f, name, arr):
 
 
 def main():
-    with rawpy.imread("raw_image.dng") as raw:
+    with rawpy.imread(str(BASE_DIR / "raw_image.dng")) as raw:
         bayer = raw.raw_image_visible.astype(np.uint16)
         pattern = raw.raw_pattern
         black = raw.black_level_per_channel
-    
-    
-    
+
     resized = resize_bayer_cv2(bayer, TEST_H, TEST_W)
-    resized.astype("<u2").tofile("image.bin")
+    bin_path = BASE_DIR / "image.bin"
+    resized.astype("<u2").tofile(bin_path)
 
     # np.savetxt("image.hex", resized.flatten(), fmt="%04X")
     gain_q = int(gain_to_q(GAIN))
@@ -49,7 +51,8 @@ def main():
     # black level per position, in (0,0) (0,1) (1,0) (1,1) order
     black_pos = [black[pattern[r][c]] for r in range(2) for c in range(2)]
 
-    with open("test_data.h", "w") as f:
+    header_path = BASE_DIR / "test_data.h"
+    with open(header_path, "w") as f:
         f.write("#ifndef TEST_DATA_H\n#define TEST_DATA_H\n#include <stdint.h>\n\n")
         f.write(f"#define TEST_H {TEST_H}\n#define TEST_W {TEST_W}\n")
         f.write(f"#define TEST_GAIN_Q {gain_q}\n\n")
@@ -64,7 +67,8 @@ def main():
         f.write("#endif\n")
 
     print(
-        f"wrote test_data.h ({TEST_H}x{TEST_W}), gain_q = {gain_q}, "
+        f"wrote {header_path.name} and {bin_path.name} ({TEST_H}x{TEST_W}), "
+        f"gain_q = {gain_q}, "
         f"raw=[{resized.min()}, {resized.max()}], "
         f"blc=[{exp_blc.min()}, {exp_blc.max()}], "
         f"dg=[{exp_dg.min()}, {exp_dg.max()}]"

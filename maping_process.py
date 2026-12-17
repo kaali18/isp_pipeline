@@ -159,7 +159,7 @@ dg = digital_gain(blc_img, gain_array[idx], sat)
 
 def binned_rgb(bayer):
     R = bayer[1::2, 0::2]
-    G = bayer[0::2, 0::2] + bayer[1::2, 1::2]/2
+    G = (bayer[0::2, 0::2] + bayer[1::2, 1::2])/2
     B = bayer[0::2, 1::2]
     return R, G, B
 

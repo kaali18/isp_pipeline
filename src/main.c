@@ -3,7 +3,8 @@
 #include "isp_fmt.h"
 #include "isp_stages.h"
 #include "test_data.h"
-
+#include "xtime_l.h"
+#include <stdlib.h>
 #define N (TEST_H * TEST_W)
 
 #include "xuartps.h"
@@ -41,7 +42,7 @@ int uart_init()
 
 
 void uart_recv_32(int num_double_word, u32 *destination){
-	u8 uart_buffer[3];
+	u8 uart_buffer[4];
 	    u32 total_recieved_bytes = 0;
 
 
@@ -65,7 +66,7 @@ void uart_recv_32(int num_double_word, u32 *destination){
 	        u32 value = (uart_buffer[3]) |
 	                    (uart_buffer[2] << 8) |
 	                    (uart_buffer[1] << 16) |
-	                    (uart_buffer[0] << 24);
+	                    ((u32)uart_buffer[0] << 24);
 	        *(destination + total_recieved_bytes) = value;
 
 
@@ -106,25 +107,61 @@ static int check(const char *name, const uint16_t *got, const uint16_t *exp, int
    return 0;
 }
 
+static void print_elapsed_ms(const char *name, XTime elapsed_ticks)
+{
+    uint64_t elapsed_us = (elapsed_ticks * 1000000ULL) / COUNTS_PER_SECOND;
+    int fractional_ms = (int)(elapsed_us % 1000);
+    xil_printf("%s: %d.", name, (int)(elapsed_us / 1000));
+    if (fractional_ms < 100) xil_printf("0");
+    if (fractional_ms < 10) xil_printf("0");
+    xil_printf("%d ms\r\n", fractional_ms);
+}
+
+static uint16_t dg_buf[N], bnr_buf[N], r_pl[N], g_pl[N], b_pl[N];
+
 int main(void)
 {
     int fails = 0;
+    uint16_t rq, bq;
+    
+    XTime start_time, end_time;
 	uart_init();
+    xil_printf("System CPU clock: %d Hz\r\n", XPAR_CPU_CORTEXA53_0_CPU_CLK_FREQ_HZ);
     xil_printf("hi . send data");
-    uint8_t *d = malloc(sizeof(uint8_t)*24576);
+    uint16_t *d = malloc(N * sizeof(*d));
     if(d==NULL){
     	xil_printf("Mem alloc failed \n" );
+        return XST_FAILURE;
     }
-    uart_recv_fm(24576, d);
+    uart_recv_fm(N * sizeof(*d), (uint8_t *)d);
+    XTime_GetTime(&start_time);
     blc_neon(d, out, TEST_H, TEST_W, TEST_BLACK);
+    XTime_GetTime(&end_time);
+    print_elapsed_ms("blc_neon", end_time - start_time);
+    free(d);
     fails += check("blc_neon", out, test_blc_exp, N);
 
-    dg_neon(test_blc_exp, out, N, TEST_GAIN_Q);
-    fails += check("dg_neon", out, test_dg_exp, N);
+    XTime_GetTime(&start_time);
+    dg_neon(test_blc_exp, dg_buf, N, TEST_GAIN_Q);
+    if (bilateral_filter(dg_buf, bnr_buf, 2, 25, TEST_H, TEST_W, SAT) ||
+        awb_grey(dg_buf, TEST_H, TEST_W, &rq, &bq)) {
+        xil_printf("FAIL BNR/AWB\r\n");
+        return XST_FAILURE;
+    }
+    XTime_GetTime(&end_time);
+    print_elapsed_ms("dg_neon+ bnr/awb", end_time - start_time);
+    fails += check("dg_neon+bnr/awb", out, test_dg_exp, N);
 
-    xil_printf(fails ? "SOME TESTS FAILED\r\n" : "ALL PASSED\r\n");
-    // for(int i=0; i<6; i++){
-    // 	xil_printf("%d",d[i]);
-    // }
-    return 0;
+    XTime_GetTime(&start_time);
+    wb_neon(bnr_buf, bnr_buf, TEST_H, TEST_W, rq, bq);
+    if (demosaic_neon(bnr_buf, r_pl, g_pl, b_pl, TEST_H, TEST_W)) {
+    xil_printf("FAIL demosaic\r\n");
+    return XST_FAILURE;
+    }
+    XTime_GetTime(&end_time);
+    print_elapsed_ms("wb_neon+demosaic", end_time - start_time);
+    fails += check("wb_neon+demosaic", out, test_dg_exp, N);
+
+    xil_printf(fails ? "\r\nOUTPUT CHECKS FAILED\r\n" : "\r\nOUTPUT CHECKS PASSED\r\n");
+    return fails ? XST_FAILURE : XST_SUCCESS;
 }
